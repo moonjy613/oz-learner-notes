@@ -52,8 +52,10 @@ async def call_chat_gpt(
                 text_format=OpenAIResponse
             ) as stream:
                 async for event in stream:
-                     if event.type == "response.output_text.delta":
-                          yield event.delta         #정확하게 토큰만 꺼내서 사용한다는 뜻 (전혀이해못함 ㅠ)
+                    if event.type == "response.output_text.delta":
+                        yield event.delta         #정확하게 토큰만 꺼내서 사용한다는 뜻 (전혀이해못함 ㅠ)
+                    elif event.type =="response.completed":
+                        break
     
     return StreamingResponse(
         event_generator(),            #"제너레이터 객체",
