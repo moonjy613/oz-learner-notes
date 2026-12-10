@@ -4,6 +4,8 @@
 # config.py에서는 .env에서 정의한 openai_api_key를 구조적으로 정의하여 사용하는것임 (config.py 참고)
 
 from fastapi import FastAPI, Body
+from fastapi.responses import StreamingResponse
+
 from openai import AsyncOpenAI  #비동기식으로 변경
 from pydantic import BaseModel, Field
 
@@ -28,15 +30,34 @@ class OpenAIResponse(BaseModel):
 async def call_chat_gpt(
     user_prompt: str = Body(embed=True),
 ):
-    response = await client.response.parse(   
-        model="gpt-4.1-mini",      
-        input=[
-            {"role": "system", "content": ""},
-            {"role": "user", "content": user_prompt},
-        ],
-        text_format=OpenAIResponse
+    # response = await client.response.parse(   
+    #     model="gpt-4.1-mini",      
+    #     input=[
+    #         {"role": "system", "content": ""},
+    #         {"role": "user", "content": user_prompt},
+    #     ],
+    #     text_format=OpenAIResponse
+    # )
+
+    # OpenAI 서버에서 이벤트로 토큰을 받아옴
+    async def event_generator():    #비동기 함수에서 쓸때는 제너레이터도 비동기여야함
+        # yield
+        #response도 스트리밍으로 토큰단위로 받아오는거임 그래서 parse가 바뀌어야함
+        async with client.response.stream(   
+                model="gpt-4.1-mini",      
+                input=[
+                    {"role": "system", "content": ""},
+                    {"role": "user", "content": user_prompt},
+                ],
+                text_format=OpenAIResponse
+            ) as stream:
+                async for event in stream:
+                     if event.type == "response.output_text.delta":
+                          yield event.delta         #정확하게 토큰만 꺼내서 사용한다는 뜻 (전혀이해못함 ㅠ)
+    
+    return StreamingResponse(
+        event_generator(),            #"제너레이터 객체",
+        media_type="text/event-stream", #streaming으로 보낸다는걸 클라이언트에게 알려주는것임!
     )
-    return {
-        "output": response.output_parsed
-    }
+
 
