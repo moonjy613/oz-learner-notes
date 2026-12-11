@@ -287,3 +287,157 @@ FastAPI를 실행할 수 있는 별도의 환경을 이미지로 구성하였다
 단, 아직 컨테이너를 실행하지 않았으므로 FastAPI 서버가
 실제로 실행되고 있는 상태는 아니다.
 
+---
+## 11. 생성된 Docker 이미지 확인
+
+```bash
+docker images
+```
+
+로컬에 저장된 이미지 목록을 확인하는 명령어이다.
+
+- 이미지 이름 및 태그: `myapp:latest`
+- Image ID: `6060853f4c14`
+- Disk Usage: 약 438 MB
+
+Docker Desktop의 Images → Local 메뉴에서도 동일한 이미지를 확인할 수 있다.
+
+태그는 빌드 시 직접 지정하거나, 기존 이미지에 추가할 수 있다.
+
+```bash
+docker build -t myapp:1.0 .
+docker tag myapp:latest myapp:1.0
+```
+
+## 12. Docker Image vs. Docker Container
+
+이미지는 실행 환경과 프로그램을 담고 있는 정적인 상태이며,
+실제로 프로그램을 실행하려면 컨테이너를 생성하고 실행해야 한다.
+
+| 구분 | Image | Container |
+|---|---|---|
+| 역할 | 실행 환경 및 프로그램 저장 | 이미지 기반의 실행 인스턴스 |
+| 상태 | 정적 상태 | 실행 또는 종료 상태 |
+| 생성 | docker build | docker run |
+| 목록 확인 | docker images | docker ps -a |
+
+하나의 이미지로 여러 개의 독립적인 컨테이너를 생성할 수 있다.
+
+```text
+Dockerfile → build → Image → run → Container
+   설계도           실행 환경        실행 인스턴스
+```
+
+## 13. Docker 컨테이너 생성 및 실행
+
+외부 터미널에서 다음 명령어를 실행하였다.
+
+```bash
+docker run myapp
+```
+
+myapp:latest 이미지를 기반으로 컨테이너가 생성되고,
+Dockerfile에 정의한 CMD가 실행된다.
+
+```dockerfile
+CMD ["fastapi", "dev"]
+```
+
+### 실행 결과
+
+```text
+Starting FastAPI in development mode
+Uvicorn running on http://127.0.0.1:8000
+Application startup complete.
+```
+
+로컬 Python 환경에 FastAPI를 직접 설치하지 않았음에도
+Docker 컨테이너 내부에서 FastAPI 서버가 정상적으로 실행되었다.
+
+## 14. 컨테이너 실행 상태 확인
+
+Docker Desktop의 Containers 메뉴에서 실행 상태를 확인하였다.
+
+| 항목 | 확인 결과 |
+|---|---|
+| Container Name | trusting_galois |
+| Container ID | 7d3d4ffb9889 |
+| Image | myapp |
+| Status | Running |
+| Port(s) | 연결되지 않음 |
+
+컨테이너 이름을 별도로 지정하지 않으면 Docker가 자동으로 부여한다.
+
+### 관련 명령어 (참고)
+
+```bash
+docker ps                         # 실행 중인 컨테이너 확인
+docker ps -a                      # 전체 컨테이너 확인
+docker run --name myserver myapp  # 컨테이너 이름 직접 지정
+```
+
+## 15. FastAPI 서버 접속 테스트 및 문제 확인
+
+Chrome 브라우저에서 다음 주소로 접속을 시도하였다.
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+### 결과
+
+- 터미널: FastAPI 서버 정상 실행
+- Docker Desktop: 컨테이너 정상 실행
+- Chrome: ERR_CONNECTION_REFUSED (접속 실패)
+
+### 원인 (개념 설명)
+
+Docker 컨테이너는 호스트(내 컴퓨터)와 독립적인 네트워크 환경을 가진다.
+
+- 컨테이너의 127.0.0.1: 컨테이너 자신의 localhost
+- 내 컴퓨터의 127.0.0.1: 내 컴퓨터 자신의 localhost
+
+현재 FastAPI는 컨테이너 내부의 localhost에 바인딩되어 있으며,
+호스트와 컨테이너 사이의 포트 연결도 설정되지 않은 상태이다.
+
+```text
+내 컴퓨터 (Host)
+┌─────────────────────────────────────┐
+│ Chrome                              │
+│ 127.0.0.1:8000                      │
+│        │                            │
+│        X 연결 실패                   │
+│        │                            │
+│  ┌───────────────────────────────┐  │
+│  │ Docker Container              │  │
+│  │ FastAPI: 127.0.0.1:8000        │  │
+│  │ 서버 정상 실행 중              │  │
+│  └───────────────────────────────┘  │
+└─────────────────────────────────────┘
+```
+
+이를 해결하려면 호스트 바인딩(Host Binding)과
+포트 매핑(Port Mapping)에 대한 이해가 필요하다.
+
+## 16. 1교시 학습 결과
+
+- [x] Dockerfile 작성
+- [x] Base Image 다운로드
+- [x] Docker 이미지 빌드
+- [x] CLI 및 GUI에서 이미지 확인
+- [x] 컨테이너 생성 및 실행
+- [x] FastAPI 서버 실행 확인
+- [x] 브라우저 접속 시도 및 연결 문제 확인
+- [ ] 호스트와 컨테이너 간 네트워크 연결 설정
+- [ ] Swagger UI 정상 접속
+
+### 핵심 takeaway
+
+Docker를 이용하면 로컬 환경에 필요한 라이브러리를 직접 설치하지 않고도
+독립적인 실행 환경을 구성하여 프로그램을 실행할 수 있다.
+
+단, 컨테이너 내부에서 서버가 실행되는 것과 호스트에서 해당 서버에
+접속할 수 있는 것은 별개의 문제이다.
+
+※ 1교시는 접속 실패를 확인한 단계에서 종료하였다.
+네트워크 연결 문제에 대한 해결 실습은 아직 진행하지 않았다.
