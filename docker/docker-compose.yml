@@ -8,8 +8,8 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: password
       MYSQL_DATABASE: fastapi
-  volumes:
-    - local_db:/var/lib/mysql
+    volumes:
+      - local_db:/var/lib/mysql
 
 volumes:
   local_db:
