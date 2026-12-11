@@ -1,5 +1,6 @@
 # 우리가 실행시키고싶은 프로그램의 소스코드 (원천코드)
 from fastapi import FastAPI
+from connection import SessionFactory
 
 app = FastAPI(title="도커 컨테이너 서버")
 
@@ -8,4 +9,8 @@ app = FastAPI(title="도커 컨테이너 서버")
     summary="전체 사용자 조회 API"
 )
 def get_users_handler():
+    with SessionFactory() as session:
+        ...
+    
+    
     return
