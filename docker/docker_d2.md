@@ -441,3 +441,307 @@ Docker를 이용하면 로컬 환경에 필요한 라이브러리를 직접 설�
 
 ※ 1교시는 접속 실패를 확인한 단계에서 종료하였다.
 네트워크 연결 문제에 대한 해결 실습은 아직 진행하지 않았다.
+
+---
+## 오전 2교시
+---
+## Docker 네트워크와 포트 매핑
+
+### 1. 컨테이너와 호스트의 네트워크 분리
+
+Docker 컨테이너와 내 컴퓨터(Host)는 독립적인 네트워크 환경을 가진다.
+
+- Host의 `127.0.0.1`은 내 컴퓨터 자신을 의미한다.
+- Container의 `127.0.0.1`은 컨테이너 자신을 의미한다.
+- 따라서 컨테이너 내부에서 FastAPI가 실행되더라도 Host에서 바로 접근할 수 없다.
+
+외부에서 접속하려면 다음 두 가지 설정이 필요하다.
+
+1. 컨테이너 내부 서버가 외부 연결을 받을 수 있도록 설정
+2. Host와 Container의 포트를 연결(Port Mapping)
+
+### 2. Dockerfile 수정
+
+기존:
+
+```dockerfile
+CMD ["fastapi", "dev"]
+```
+
+변경:
+
+```dockerfile
+CMD ["fastapi", "run", "--reload"]
+```
+
+- `fastapi dev`: 기본적으로 `127.0.0.1`에 바인딩
+- `fastapi run`: 기본적으로 `0.0.0.0`에 바인딩하여 외부 연결 허용
+- `--reload`: 소스 코드 변경 감지 및 서버 자동 재시작
+
+### 3. 이미지 재빌드 및 포트 매핑
+
+Dockerfile을 수정해도 기존 이미지에는 자동으로 반영되지 않으므로 재빌드가 필요하다.
+
+```bash
+docker build -t myapp .
+docker run -p 9000:8000 myapp
+```
+
+- `-p`: Port Mapping 옵션
+- `9000`: Host의 포트
+- `8000`: Container의 포트
+
+접속 흐름:
+
+```text
+Chrome
+  ↓
+Host (127.0.0.1:9000)
+  ↓ Port Mapping
+Container (8000)
+  ↓
+FastAPI
+```
+
+Chrome에서 `http://127.0.0.1:9000/docs` 접속 성공.
+
+> 재빌드 시 변경되지 않은 부분은 기존 빌드 캐시(CACHED)를 활용하므로 빌드 시간을 단축할 수 있다.
+
+---
+
+## Docker Compose
+
+### 1. Docker Compose가 필요한 이유
+
+실제 웹 서비스는 하나의 프로그램으로만 구성되지 않는다.
+
+| 구성 요소 | 역할 |
+|---|---|
+| FastAPI | API 서버 |
+| MySQL / PostgreSQL | 데이터베이스 |
+| Redis | 캐싱, 큐, 메시지 처리 등 |
+| Nginx | Reverse Proxy |
+| AI 추론 서버 | AI 모델 서빙 |
+
+여러 프로젝트를 동시에 개발하거나 하나의 프로젝트에서 여러 컨테이너를 사용하면 개별적인 환경 설정, 네트워크 연결, 실행 및 종료 관리가 복잡해진다.
+
+Docker Compose는 여러 컨테이너를 하나의 프로젝트 단위로 구성하고 관리하는 도구이다.
+
+주요 장점:
+- 여러 컨테이너 일괄 실행 및 종료
+- 컨테이너 실행 환경을 코드로 정의
+- 실행 순서 및 의존 관계 관리
+- 기본 네트워크 자동 구성
+- 프로젝트별 독립적인 환경 관리
+
+### 2. docker-compose.yml 생성
+
+프로젝트 디렉터리에 `docker-compose.yml` 파일을 생성한다.
+
+```text
+docker/
+├── Dockerfile
+├── main.py
+└── docker-compose.yml
+```
+
+YAML은 들여쓰기를 통해 데이터의 계층 및 포함 관계를 표현한다.
+
+```yaml
+parent:
+  child:
+    grand-child:
+```
+
+### 3. Service 정의
+
+```yaml
+services:
+  api:
+    image: myapp
+```
+
+| 항목 | 설명 |
+|---|---|
+| `services` | 프로젝트에서 관리할 서비스 정의 영역 |
+| `api` | 개발자가 지정한 서비스 이름 |
+| `image` | 해당 서비스에서 사용할 이미지 |
+
+Service는 컨테이너의 실행 조건과 역할을 정의하는 논리적 관리 단위이다.
+
+Container는 해당 정의를 기반으로 실제 생성 및 실행되는 인스턴스이다.
+
+```text
+Service: api
+ ├── Container: api-1
+ ├── Container: api-2
+ └── Container: api-3
+```
+
+기본적으로 서비스당 하나의 컨테이너가 생성되지만, 필요에 따라 여러 개로 확장할 수 있다.
+
+### 4. image 대신 build 사용
+
+```yaml
+services:
+  api:
+    build: .
+```
+
+- `image: myapp`: 기존 이미지 사용
+- `build: .`: 현재 디렉터리를 빌드 대상으로 지정하여 Dockerfile 기반으로 이미지 빌드
+
+단, `build`를 설정했다고 해서 매번 자동으로 재빌드되는 것은 아니다.
+
+변경 사항을 반영하기 위해 재빌드하려면 다음 명령어를 사용한다.
+
+```bash
+docker compose up --build
+```
+
+### 5. 포트 매핑 설정
+
+최종 docker-compose.yml:
+
+```yaml
+services:
+  api:
+    build: .
+    ports:
+      - "9000:8000"
+```
+
+- `ports`: Host와 Container 간 포트 매핑 설정
+- `9000:8000`: Host의 9000번 포트를 Container의 8000번 포트에 연결
+- `-`: YAML에서 리스트 항목을 나타내는 기호
+
+### 6. 기존 컨테이너 정리
+
+기존 `docker run`으로 실행한 컨테이너를 Docker Desktop에서 중지하고 삭제하였다.
+
+동일한 Host 포트를 사용하는 컨테이너가 동시에 실행되면 포트 충돌이 발생할 수 있다.
+
+포트 충돌 방지만을 위해서는 중지로 충분하지만, 이번 실습에서는 기존 컨테이너를 삭제하여 정리하였다.
+
+컨테이너 종료 후 Chrome에서 접속이 불가능해진 것을 확인하였다.
+
+### 7. Docker Compose 실행
+
+YAML 파일이 위치한 디렉터리에서 실행한다.
+
+```bash
+docker compose up
+```
+
+실행 결과:
+
+```text
+Image docker-api          Built
+Network docker_default    Created
+Container docker-api-1    Created
+```
+
+Compose가 이미지 빌드, 네트워크 구성, 컨테이너 생성 및 실행을 처리한다.
+
+Chrome에서 `http://127.0.0.1:9000/docs` 재접속 성공.
+
+### 8. Docker Desktop에서 프로젝트 확인
+
+Docker Compose를 사용하면 여러 컨테이너가 하나의 프로젝트 그룹으로 표시된다.
+
+```text
+docker (프로젝트)
+ └── api-1 (컨테이너)
+```
+
+자동 생성된 이름:
+
+| 항목 | 이름 |
+|---|---|
+| 프로젝트 | docker |
+| 서비스 | api |
+| 이미지 | docker-api:latest |
+| 컨테이너 | docker-api-1 |
+| 네트워크 | docker_default |
+
+기본적으로 프로젝트 이름은 폴더명을 사용한다.
+
+컨테이너 이름은 프로젝트명, 서비스명, 컨테이너 번호를 조합하여 생성된다.
+
+향후 다른 서비스를 추가하면 다음과 같이 관리할 수 있다.
+
+```text
+docker/
+├── api-1
+├── db-1
+├── redis-1
+└── inference-1
+```
+
+### 9. Detached Mode (백그라운드 실행)
+
+`docker compose up` 실행 중 터미널에서 `d` 키를 눌러 Detach하였다.
+
+Detach는 컨테이너를 종료하지 않고 터미널과의 연결만 분리하는 것이다.
+
+처음부터 백그라운드로 실행하려면:
+
+```bash
+docker compose up -d
+```
+
+| 구분 | 설명 |
+|---|---|
+| Attach | 터미널에 실행 로그가 계속 출력됨 |
+| Detach | 컨테이너는 실행 상태를 유지하며 터미널 사용 가능 |
+| Stop | 컨테이너 실행 자체를 중지 |
+
+### 10. Docker Compose 종료
+
+```bash
+docker compose down
+```
+
+실행 결과:
+
+```text
+Container docker-api-1    Removed
+Network docker_default    Removed
+```
+
+Compose로 생성한 컨테이너를 중지 및 삭제하고 기본 네트워크를 제거한다.
+
+이미지와 소스 코드, Dockerfile, docker-compose.yml은 그대로 유지된다.
+
+---
+
+## 오전 수업 핵심 명령어 정리
+
+| 명령어 | 설명 |
+|---|---|
+| `docker build -t myapp .` | 이미지 빌드 |
+| `docker images` | 이미지 목록 확인 |
+| `docker run myapp` | 컨테이너 생성 및 실행 |
+| `docker run -p 9000:8000 myapp` | 포트 매핑 및 실행 |
+| `docker compose up` | Compose 프로젝트 실행 |
+| `docker compose up --build` | 이미지 재빌드 및 실행 |
+| `docker compose up -d` | 백그라운드 실행 |
+| `docker compose ps` | 컨테이너 상태 확인 |
+| `docker compose logs -f` | 실시간 로그 확인 |
+| `docker compose stop` | 컨테이너 중지 |
+| `docker compose down` | 컨테이너 및 기본 네트워크 제거 |
+
+## 핵심 개념 비교
+
+| 개념 | 역할 |
+|---|---|
+| main.py | 무엇을 실행할 것인가? |
+| Dockerfile | 어떤 실행 환경을 만들 것인가? |
+| Docker Image | 설계도를 기반으로 만들어진 정적 실행 패키지 |
+| Docker Container | 이미지를 기반으로 생성된 실행 인스턴스 |
+| Docker Compose | 여러 컨테이너를 어떻게 구성하고 관리할 것인가? |
+
+Docker는 애플리케이션과 실행 환경을 패키지화하고,
+Docker Compose는 여러 컨테이너를 프로젝트 단위로 구성하고 관리한다.
+
+> 2026.12.11 Docker 2일차 오전 수업 완료
