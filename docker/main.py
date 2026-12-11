@@ -1,4 +1,4 @@
-# docker container 안에서 실행시키고 싶은 프로그램
+# docker container 안에서 실행시키고 싶은 프로그램의 소스코드 (원천코드)
 
 from fastapi import FastAPI
 
