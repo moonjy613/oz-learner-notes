@@ -1095,3 +1095,169 @@ Documents/OzWeb/docker/
 - [ ] 변경사항을 반영한 이미지 재빌드 확인
 - [ ] Swagger를 통한 GET /users 테스트
 - [ ] FastAPI와 MySQL 간 실제 데이터 통신 검증
+
+---
+## 오후 수업 2교시 — Docker Volume 및 시스템 아키텍처
+
+### 1. FastAPI와 MySQL 컨테이너 연동 완료
+
+- Dockerfile에 `connection.py` 복사 명령어 및 필요한 라이브러리 설치 명령어 추가
+- `docker compose up -d --build`를 통해 이미지 재빌드 및 컨테이너 실행
+- FastAPI 컨테이너에서 MySQL 컨테이너의 데이터를 조회
+- `http://127.0.0.1:9000/users`에서 사용자 3명의 JSON 응답 확인
+
+### 2. Docker 오류 확인 및 해결
+
+Docker Desktop의 Logs 탭 또는 외부 터미널을 통해 오류 원인을 확인할 수 있다.
+
+```bash
+docker compose logs --tail=50 api
+```
+
+| 발생한 오류 | 원인 및 해결 |
+|---|---|
+| ERR_CONNECTION_REFUSED | API 서버 실행 실패, 컨테이너 상태 및 로그 확인 |
+| ImportError | sessionmaker 오타 수정 후 재빌드 |
+| Table doesn't exist | DB 테이블이 존재하지 않음 |
+| services.volumes must be a mapping | YAML 들여쓰기 오류 수정 |
+| Bash syntax error | Bash 환경에서 SQL을 실행함. MySQL 접속 후 실행 |
+| No database selected | USE fastapi; 실행 후 쿼리 작성 |
+| Broken pipe | MySQL 연결이 끊어진 상태에서 쿼리 실행 |
+
+### 3. Docker Volume — 데이터 영속성 (Data Persistence)
+
+컨테이너는 삭제 및 재생성될 수 있는 독립적인 실행 환경이다.
+따라서 컨테이너를 재생성할 때 기존 데이터를 유지할 수 있도록 별도의 저장 공간을 연결해야 한다.
+
+- `docker compose down` 이후 기존 DB 데이터를 조회하지 못하는 문제 확인
+- Volume을 사용하여 컨테이너의 생명주기와 데이터의 생명주기를 분리
+- 컨테이너가 삭제되어도 Volume에 저장된 데이터는 유지
+
+#### Named Volume
+
+Docker가 관리하는 외부 저장 공간을 MySQL의 데이터 저장 경로에 연결한다.
+
+```yaml
+services:
+  db:
+    volumes:
+      - local_db:/var/lib/mysql
+
+volumes:
+  local_db:
+```
+
+- `local_db`: Docker가 관리하는 Volume 이름
+- `/var/lib/mysql`: MySQL 컨테이너 내부의 데이터 저장 경로
+- `docker compose down` 이후에도 Named Volume은 유지됨
+- 단, `docker compose down -v` 실행 시 해당 Volume도 삭제될 수 있으므로 주의
+
+### 4. Docker Volume의 응용 — 소스코드 실시간 반영
+
+기존 Dockerfile의 COPY 방식은 빌드 시점의 소스코드를 이미지에 복사하는 방식이다.
+
+따라서 로컬에서 main.py를 수정하더라도 기존 컨테이너에는 자동으로 반영되지 않는다.
+
+이를 해결하기 위해 Bind Mount를 활용한다.
+
+```yaml
+services:
+  api:
+    volumes:
+      - .:/app
+```
+
+- `.`: 로컬 프로젝트 폴더
+- `/app`: API 컨테이너 내부 작업 디렉터리
+- 로컬 소스코드와 컨테이너 내부 파일을 연결
+- FastAPI의 `--reload` 옵션과 함께 사용하면 코드 변경 사항이 자동 반영됨
+
+#### Volume 활용 방식 비교
+
+| 구분 | Named Volume | Bind Mount |
+|---|---|---|
+| 실습 설정 | local_db:/var/lib/mysql | .:/app |
+| 주요 목적 | DB 데이터 영구 보존 | 소스코드 실시간 반영 |
+| 저장 공간 | Docker 관리 영역 | 로컬 프로젝트 폴더 |
+| 적용 대상 | MySQL 컨테이너 | FastAPI 컨테이너 |
+
+### 5. 최종 Docker Compose 구성
+
+```yaml
+services:
+  api:
+    build: .
+    ports:
+      - "9000:8000"
+    volumes:
+      - .:/app
+
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: fastapi
+    volumes:
+      - local_db:/var/lib/mysql
+
+volumes:
+  local_db:
+```
+
+설정 변경 후 외부 터미널에서 실행:
+
+```bash
+docker compose up -d
+```
+
+### 6. 다시 돌아보는 Docker 학습 목적 — LLM 추론 동시성 문제
+
+LLM 추론 과정에서는 KV cache, attention buffer, context 등의 내부 상태가 사용된다.
+
+하나의 모델 인스턴스를 여러 요청이 안전한 동시성 제어 없이 동시에 사용하면 다음과 같은 문제가 발생할 수 있다.
+
+- Thread-safety 문제
+- Race condition (경쟁 상태)
+- 서로 다른 요청의 문맥 혼합
+- 잘못된 응답 생성
+
+#### 해결 방향: Queue와 Worker를 활용한 역할 분리
+
+```mermaid
+flowchart LR
+    A[FastAPI] -->|Enqueue| B[Queue]
+    B -->|Dequeue| C[Inference Worker]
+    C --> D[LLM Inference]
+```
+
+- FastAPI: 사용자 요청 수신 및 작업 전달
+- Queue: 처리할 작업을 저장하고 대기시키는 공간
+- Enqueue: Queue에 작업을 추가하는 과정
+- Dequeue: Queue에서 작업을 꺼내는 과정
+- Inference Worker: 전달받은 작업의 모델 추론 수행
+
+Worker가 작업을 하나씩 처리하도록 구성하면 동일한 모델 인스턴스에 대한 동시 접근 문제를 방지할 수 있다.
+
+### 7. 시스템 아키텍처 (System Architecture)
+
+시스템을 구성하는 여러 요소의 역할, 연결 관계 및 데이터 흐름을 설계하는 것.
+
+Docker를 활용하면 API, DB, Queue, Inference Worker 등을 독립적인 실행 환경으로 구성하고 서로 연결할 수 있다.
+
+오늘은 FastAPI와 MySQL을 분리하고 연결하는 실습을 진행했으며,
+이를 통해 향후 LLM 추론 시스템을 구성하기 위한 기초를 학습하였다.
+
+※ Queue와 Inference Worker는 오늘 개념적으로 학습했으며,
+실제 구현까지 진행한 것은 아니다.
+
+### 오늘의 핵심 정리
+
+- Dockerfile: 프로그램을 어떤 환경에서 실행할 것인가?
+- Docker Compose: 여러 컨테이너를 어떻게 구성하고 관리할 것인가?
+- Docker Network: 서로 다른 컨테이너가 어떻게 통신할 것인가?
+- Named Volume: 컨테이너가 삭제되어도 데이터를 어떻게 유지할 것인가?
+- Bind Mount: 로컬 파일의 변경 사항을 어떻게 반영할 것인가?
+- System Architecture: 시스템의 구성 요소를 어떻게 분리하고 연결할 것인가?
+
+결국 Docker 자체를 배우는 것이 최종 목적이 아니라,
+안정적인 AI 추론 서비스를 구축하기 위한 시스템 구성 방법을 배우는 과정이다.
