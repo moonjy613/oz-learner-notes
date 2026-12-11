@@ -14,7 +14,5 @@ def get_users_handler():
     with SessionFactory() as session:
         stmt = text("SELECT * FROM user;")
         rows = result = session.execute(stmt).fetchall()
-
-    
-    
-    return
+        users = [row._asdict() for row in rows]
+    return {"users": users}
