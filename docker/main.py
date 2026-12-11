@@ -1,6 +1,9 @@
 # 우리가 실행시키고싶은 프로그램의 소스코드 (원천코드)
 from fastapi import FastAPI
+from sqlalchemy import text
+
 from connection import SessionFactory
+
 
 app = FastAPI(title="도커 컨테이너 서버")
 
