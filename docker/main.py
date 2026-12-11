@@ -4,7 +4,6 @@ from sqlalchemy import text
 
 from connection import SessionFactory
 
-
 app = FastAPI(title="도커 컨테이너 서버")
 
 @app.get(
@@ -13,7 +12,9 @@ app = FastAPI(title="도커 컨테이너 서버")
 )
 def get_users_handler():
     with SessionFactory() as session:
-        ...
+        stmt = text("SELECT * FROM user;")
+        rows = result = session.execute(stmt).fetchall()
+
     
     
     return
