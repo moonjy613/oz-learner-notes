@@ -3,3 +3,5 @@ services:
     build: .
     ports:
       - "9000:8000"
+  db:
+    image:  mysql:8.0
