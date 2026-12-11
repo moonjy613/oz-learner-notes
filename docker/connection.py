@@ -12,3 +12,15 @@ SessionFactory = sessionmaker(
     autocommit=False,
     expire_on_commit=False,
 )
+
+# # [1] 세션 직접 생성하는 방식
+# session = SessionFactory()
+# session.execute()
+# session.close()
+
+# [2] 컨텍스트 매니저 (-> close 알아서 해준다)
+# # with SessionFactory() as session:
+#     ...
+
+# # [3] 의존성 주입
+# session = Depends(get_session)
