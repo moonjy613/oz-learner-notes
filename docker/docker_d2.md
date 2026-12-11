@@ -114,3 +114,176 @@ Docker를 활용하면 소스 코드뿐만 아니라 프로그램 실행에 필�
 
 현재는 Dockerfile을 작성하는 단계이며, 실제 이미지 빌드 및 라이브러리 설치는 아직 진행하지 않았다.
 
+---
+## 7. Dockerfile 작성 완료 — CMD 추가
+
+```dockerfile
+FROM python:3.14-slim
+WORKDIR /app
+COPY main.py main.py
+RUN pip install "fastapi[standard]"
+CMD ["fastapi", "dev"]
+```
+
+`CMD`는 컨테이너가 시작될 때 기본적으로 실행할 명령어를 지정한다.
+이번 실습에서는 컨테이너 내부에서 `fastapi dev`를 실행하도록 설정하였다.
+
+### RUN vs. CMD
+
+| 구분 | RUN | CMD |
+|---|---|---|
+| 실행 시점 | 이미지 빌드 시 | 컨테이너 시작 시 |
+| 목적 | 실행 환경 구성 | 프로그램 실행 |
+| 실습 내용 | FastAPI 설치 | FastAPI 서버 실행 |
+| 관련 명령어 | docker build | docker run |
+
+- RUN: 프로그램을 실행할 수 있도록 준비
+- CMD: 준비된 환경에서 프로그램 실행
+
+## 8. Docker 이미지 빌드
+
+### 8-1. 작업 디렉토리 확인
+
+외부 터미널에서 다음 명령어를 실행하였다.
+
+```bash
+pwd
+code .
+ls
+```
+
+| 명령어 | 설명 |
+|---|---|
+| pwd | 현재 작업 디렉토리 경로 확인 |
+| code . | 현재 디렉토리를 VS Code로 열기 |
+| ls | 현재 디렉토리 내 파일 확인 |
+
+Dockerfile과 main.py가 동일한 디렉토리에 있는 것을 확인하였다.
+
+### 8-2. 이미지 빌드 명령어 실행
+
+```bash
+docker build -t myapp .
+```
+
+| 구성 요소 | 설명 |
+|---|---|
+| docker build | Dockerfile을 기반으로 이미지 생성 |
+| -t | 이미지 이름 및 태그 지정 옵션 (--tag) |
+| myapp | 생성할 이미지 이름 |
+| . | 현재 디렉토리를 빌드 컨텍스트로 지정 |
+
+빌드 컨텍스트(Build Context)란 Docker가 이미지를 빌드할 때
+참조할 수 있는 파일들의 범위를 의미한다.
+
+### 8-3. 이미지 이름과 태그(Tag)
+
+Docker 이미지는 `이미지이름:태그` 형태로 구분할 수 있다.
+
+| 이미지 | 이름 | 태그 |
+|---|---|---|
+| python:3.14-slim | python | 3.14-slim |
+| python:3.10 | python | 3.10 |
+| myapp:1.0 | myapp | 1.0 |
+| myapp | myapp | latest |
+
+태그를 별도로 지정하지 않으면 기본적으로 `latest`가 사용된다.
+단, latest가 반드시 실제 최신 버전을 의미하는 것은 아니다.
+
+다음 두 명령어는 동일한 의미이다.
+
+```bash
+docker build -t myapp .
+docker build -t myapp:latest .
+```
+
+## 9. 이미지 빌드 과정 및 결과 확인
+
+### 9-1. 빌드 실행 과정
+
+로컬에 `python:3.14-slim` 기반 이미지가 없으므로
+Docker Hub에서 필요한 이미지 레이어를 먼저 다운로드하였다.
+
+이후 Dockerfile에 작성된 명령어에 따라 이미지가 구성되었다.
+
+| 단계 | 실행 내용 | 결과 | 소요 시간 |
+|---|---|---|---|
+| 1/4 | FROM python:3.14-slim | 기반 이미지 다운로드 및 압축 해제 | 6.4초 |
+| 2/4 | WORKDIR /app | 작업 디렉토리 생성 및 지정 | 0.3초 |
+| 3/4 | COPY main.py main.py | 소스 코드 복사 | 0.0초 |
+| 4/4 | RUN pip install "fastapi[standard]" | FastAPI 및 관련 패키지 설치 | 10.6초 |
+| Export | exporting to image | 최종 이미지 생성 및 저장 | 4.0초 |
+
+CMD는 빌드 시 실행되는 명령어가 아니므로 별도의 실행 단계로 표시되지 않는다.
+컨테이너 시작 시 사용할 기본 실행 명령으로 이미지에 저장된다.
+
+### 9-2. 이미지 레이어와 캐시(Cache)
+
+Docker 이미지는 여러 레이어(Layer)로 구성된다.
+
+- Layer: 이미지를 구성하는 파일 시스템 변경 사항의 단위
+- SHA256: 이미지 또는 레이어 등을 식별하고 무결성을 확인하는 데 사용되는 해시값
+- Cache: 기존에 다운로드하거나 빌드한 결과를 재사용하는 방식
+
+동일한 환경을 다시 빌드할 경우, 변경되지 않은 레이어를
+재사용하여 빌드 시간을 줄일 수 있다.
+
+### 9-3. 빌드 완료 확인
+
+터미널에서 다음 로그를 확인하였다.
+
+```text
+exporting to image
+naming to docker.io/library/myapp:latest
+unpacking to docker.io/library/myapp:latest
+```
+
+오류 없이 빌드가 종료되었으며, `myapp:latest`라는 이름의
+Docker 이미지가 로컬에 정상적으로 생성되었다.
+
+위 로그는 Docker Hub에 이미지를 업로드했다는 의미는 아니다.
+
+### 9-4. 최종 이미지 구성
+
+```text
+Docker Image (myapp:latest)
+┌───────────────────────────────┐
+│ CMD: fastapi dev              │  기본 실행 명령
+├───────────────────────────────┤
+│ FastAPI 및 관련 패키지         │  RUN
+├───────────────────────────────┤
+│ /app/main.py                  │  COPY
+├───────────────────────────────┤
+│ /app                          │  WORKDIR
+├───────────────────────────────┤
+│ pip                           │
+│ Python 3.14                   │  FROM
+│ Linux                         │
+└───────────────────────────────┘
+```
+
+※ 위 구조는 이미지 구성 요소를 개념적으로 표현한 것이다.
+
+## 10. 현재 실습 진행 상태
+
+- [x] Dockerfile 및 main.py 생성
+- [x] 로컬 실행 환경의 문제 확인
+- [x] Base Image 지정 (FROM)
+- [x] 작업 디렉토리 지정 (WORKDIR)
+- [x] 소스 코드 복사 설정 (COPY)
+- [x] 라이브러리 설치 명령 작성 (RUN)
+- [x] 기본 실행 명령 지정 (CMD)
+- [x] Base Image 다운로드
+- [x] Docker 이미지 빌드
+- [ ] 생성된 이미지 목록 확인
+- [ ] 컨테이너 생성 및 실행
+- [ ] FastAPI 서버 접속 및 테스트
+
+현재 Docker 이미지 빌드까지 정상적으로 완료하였다.
+
+로컬 Python 환경에 FastAPI를 직접 설치하지 않고도
+FastAPI를 실행할 수 있는 별도의 환경을 이미지로 구성하였다.
+
+단, 아직 컨테이너를 실행하지 않았으므로 FastAPI 서버가
+실제로 실행되고 있는 상태는 아니다.
+
