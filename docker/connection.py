@@ -8,7 +8,7 @@ engine = create_engine(DATABASE_URL)
 
 SessionFactory = sessionmaker(
     bind=engine,
-    autoflust=False,
+    autoflush=False,
     autocommit=False,
     expire_on_commit=False,
 )

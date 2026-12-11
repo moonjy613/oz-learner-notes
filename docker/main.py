@@ -7,7 +7,7 @@ from connection import SessionFactory
 app = FastAPI(title="도커 컨테이너 서버")
 
 @app.get(
-    "/users"
+    "/users",
     summary="전체 사용자 조회 API"
 )
 def get_users_handler():
