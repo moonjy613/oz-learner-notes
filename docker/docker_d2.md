@@ -747,3 +747,351 @@ Docker Compose는 여러 컨테이너를 프로젝트 단위로 구성하고 관
 > 2026.12.11 Docker 2일차 오전 수업 완료
 
 ---
+# 오후 수업 — Session 1. Docker Compose와 MySQL 연동
+
+## 1. 실습 목표
+
+- MySQL을 별도의 Docker 컨테이너로 실행
+- Docker Compose를 통해 FastAPI와 MySQL을 함께 관리
+- MySQL에 접속하여 테이블 생성 및 데이터 추가
+- 서로 다른 컨테이너 간 네트워크 통신 이해
+- FastAPI에서 MySQL 데이터를 조회하는 API 구현
+
+## 2. MySQL 서비스 추가
+
+기존 `docker-compose.yml`에 `db` 서비스를 추가하였다.
+
+```yaml
+services:
+  api:
+    build: .
+    ports:
+      - "9000:8000"
+
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: fastapi
+```
+
+| 항목 | 설명 |
+|---|---|
+| `db` | MySQL 서비스의 이름 |
+| `image: mysql:8.0` | Docker Hub의 공식 MySQL 이미지 사용 |
+| `environment` | 컨테이너에 전달할 환경변수 |
+| `MYSQL_ROOT_PASSWORD` | MySQL root 계정의 비밀번호 |
+| `MYSQL_DATABASE` | 최초 초기화 시 생성할 데이터베이스 이름 |
+
+공식 이미지에서 지원하는 환경변수는 Docker Hub 공식 문서에서 확인할 수 있다.
+
+- https://hub.docker.com/_/mysql
+
+※ 실습용 비밀번호이며, 실제 서비스에서는 비밀번호를 코드에 직접 작성하지 않는 것이 좋다.
+
+## 3. 여러 컨테이너 동시 실행
+
+```bash
+docker compose up -d
+```
+
+- `-d`: Detached mode (백그라운드 실행)
+- FastAPI와 MySQL 컨테이너를 한 번에 실행
+- Compose가 기본 네트워크를 자동으로 생성
+
+실행 결과:
+
+```text
+Network docker_default    Created
+Container docker-db-1     Started
+Container docker-api-1    Started
+```
+
+이미 로컬에 `mysql:8.0` 이미지가 존재했기 때문에 강사님과 달리 이미지 다운로드(Pull) 과정은 나타나지 않았다.
+
+Docker Desktop에서도 두 컨테이너가 동일한 프로젝트에 묶여 실행되는 것을 확인하였다.
+
+## 4. MySQL 컨테이너 내부 접속
+
+```bash
+docker exec -it docker-db-1 bash
+```
+
+| 명령어 | 의미 |
+|---|---|
+| `exec` | 실행 중인 컨테이너 내부에서 명령어 실행 |
+| `-i` | Interactive: 표준 입력 유지 |
+| `-t` | TTY: 가상 터미널 할당 |
+| `docker-db-1` | 접속할 컨테이너 이름 |
+| `bash` | 컨테이너 내부에서 실행할 셸 |
+
+컨테이너 내부에서 MySQL에 로그인한다.
+
+```bash
+mysql -u root -p
+```
+
+비밀번호 입력 후 `mysql>` 프롬프트가 나타나면 접속 성공이다.
+
+### 접속 구조
+
+```text
+내 컴퓨터 터미널
+    └── Docker 컨테이너 (docker-db-1)
+            └── Bash
+                  └── MySQL Client
+                        └── MySQL Server
+```
+
+## 5. 데이터베이스 및 테이블 생성
+
+### 데이터베이스 확인 및 선택
+
+```sql
+SHOW DATABASES;
+USE fastapi;
+SHOW TABLES;
+```
+
+`fastapi` 데이터베이스는 Compose 파일의 `MYSQL_DATABASE` 설정을 통해 자동 생성되었다.
+
+주의: `SHOW DATABASE;`가 아닌 `SHOW DATABASES;`를 사용해야 한다.
+
+### 테이블 생성
+
+```sql
+CREATE TABLE user (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(50),
+    age INT
+);
+```
+
+### 데이터 추가
+
+```sql
+INSERT INTO user (name, age)
+VALUES ('alex', 20), ('bob', 30), ('chris', 40);
+```
+
+### 데이터 조회
+
+```sql
+SELECT * FROM user;
+```
+
+조회 결과:
+
+| id | name | age |
+|---|---|---|
+| 1 | alex | 20 |
+| 2 | bob | 30 |
+| 3 | chris | 40 |
+
+MySQL과 컨테이너의 Bash에서 나오기 위해 `Ctrl+D`를 각각 한 번씩, 총 두 번 실행하였다.
+
+컨테이너 자체가 종료되는 것은 아니다.
+
+## 6. FastAPI와 MySQL 컨테이너 간 통신
+
+Docker Compose는 동일한 프로젝트 내의 서비스들이 기본 네트워크를 통해 서로 통신할 수 있도록 구성한다.
+
+따라서 FastAPI에서 MySQL에 접속할 때 IP 주소 대신 서비스 이름인 `db`를 사용할 수 있다.
+
+```text
+내 컴퓨터 (Host)
+    │
+    │ localhost:9000
+    ▼
+┌──────────────────────────────────────┐
+│ Docker Compose (docker_default)      │
+│                                      │
+│  FastAPI 컨테이너    MySQL 컨테이너   │
+│  ┌────────────┐     ┌────────────┐   │
+│  │ api        │     │ db         │   │
+│  │ Port: 8000 │ ──▶ │ Port: 3306 │   │
+│  └────────────┘     └────────────┘   │
+│                                      │
+└──────────────────────────────────────┘
+```
+
+- Host → FastAPI: `localhost:9000`
+- FastAPI → MySQL: `db:3306`
+- MySQL은 외부에 포트를 공개하지 않아도 내부 통신이 가능하다.
+
+## 7. connection.py 작성
+
+데이터베이스 연결 및 세션 관리를 위한 파일을 추가하였다.
+
+```python
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+DATABASE_URL = "mysql+pymysql://root:password@db:3306/fastapi"
+
+engine = create_engine(DATABASE_URL)
+
+SessionFactory = sessionmaker(
+    bind=engine,
+    autoflush=False,
+    autocommit=False,
+    expire_on_commit=False,
+)
+```
+
+### DATABASE_URL 구성
+
+| 구성 요소 | 의미 |
+|---|---|
+| `mysql` | 데이터베이스 종류 |
+| `pymysql` | Python에서 MySQL에 접속하기 위한 드라이버 |
+| `root` | 사용자 계정 |
+| `password` | 비밀번호 |
+| `db` | Docker Compose 서비스 이름 |
+| `3306` | MySQL 기본 포트 |
+| `fastapi` | 데이터베이스 이름 |
+
+### 주요 개념
+
+- `engine`: 데이터베이스 연결을 관리하는 객체
+- `sessionmaker`: 세션을 생성하는 팩토리
+- `SessionFactory()`: 실제 DB 작업에 사용할 세션 생성
+
+### 세션을 사용하는 세 가지 방법
+
+1. 직접 생성하고 `session.close()`로 종료
+2. Context Manager (`with`)를 사용하여 자동 종료
+3. FastAPI의 의존성 주입 (`Depends`) 활용
+
+이번 실습에서는 Context Manager 방식을 사용하였다.
+
+## 8. main.py 수정 — 전체 사용자 조회 API
+
+```python
+from fastapi import FastAPI
+from sqlalchemy import text
+
+from connection import SessionFactory
+
+app = FastAPI(title="도커 컨테이너 서버")
+
+
+@app.get(
+    "/users",
+    summary="전체 사용자 조회 API"
+)
+def get_users_handler():
+    with SessionFactory() as session:
+        stmt = text("SELECT * FROM user;")
+        rows = session.execute(stmt).fetchall()
+        users = [row._asdict() for row in rows]
+
+    return {"users": users}
+```
+
+### API 실행 흐름
+
+```text
+GET /users 요청
+      ↓
+FastAPI 핸들러 실행
+      ↓
+SessionFactory()로 세션 생성
+      ↓
+MySQL 컨테이너에 SQL 쿼리 전달
+      ↓
+fetchall()로 전체 조회 결과 가져오기
+      ↓
+_asdict()로 각 행을 딕셔너리로 변환
+      ↓
+JSON 응답 반환
+```
+
+이번 실습에서는 ORM 모델을 별도로 정의하지 않고 SQLAlchemy의 `text()`를 통해 SQL 쿼리를 직접 실행하였다.
+
+## 9. Dockerfile 수정
+
+MySQL 연동에 필요한 라이브러리를 추가하였다.
+
+```dockerfile
+FROM python:3.14-slim
+
+WORKDIR /app
+
+COPY main.py main.py
+COPY connection.py connection.py
+
+RUN pip install "fastapi[standard]" sqlalchemy pymysql cryptography
+
+CMD ["fastapi", "run", "--reload"]
+```
+
+| 라이브러리 | 역할 |
+|---|---|
+| `fastapi[standard]` | FastAPI 서버 실행 |
+| `sqlalchemy` | 데이터베이스 연결 및 SQL 실행 |
+| `pymysql` | MySQL 접속 드라이버 |
+| `cryptography` | 일부 MySQL 인증 방식 지원 |
+
+새로 생성한 `connection.py` 역시 이미지 내부에 복사되어야 한다.
+
+## 10. Docker Compose 재실행 및 재빌드
+
+일반 실행:
+
+```bash
+docker compose up -d
+```
+
+이미지 재빌드 후 실행:
+
+```bash
+docker compose up -d --build
+```
+
+`build: .`이 Compose 파일에 정의되어 있더라도 매번 자동으로 재빌드되는 것은 아니다.
+
+Dockerfile, 소스 코드, 설치 라이브러리 등이 변경되었다면 `--build` 옵션을 사용하여 변경사항을 이미지에 반영할 수 있다.
+
+변경되지 않은 빌드 단계는 캐시를 재사용할 수 있다.
+
+## 11. 현재 프로젝트 파일 구조
+
+```text
+Documents/OzWeb/docker/
+├── Dockerfile
+├── docker-compose.yml
+├── main.py
+└── connection.py
+```
+
+| 파일 | 역할 |
+|---|---|
+| `Dockerfile` | FastAPI 이미지의 실행 환경 정의 |
+| `docker-compose.yml` | 여러 서비스의 실행 및 네트워크 구성 |
+| `main.py` | FastAPI 애플리케이션 및 API 정의 |
+| `connection.py` | MySQL 연결 및 세션 관리 |
+
+## 12. 핵심 학습 내용
+
+- Docker Compose를 이용하면 서로 다른 컨테이너를 하나의 프로젝트로 관리할 수 있다.
+- 공식 이미지를 사용하면 MySQL을 직접 설치하지 않아도 된다.
+- 동일한 Compose 네트워크에서는 서비스 이름으로 통신할 수 있다.
+- 컨테이너 실행과 이미지 재빌드는 서로 다른 작업이다.
+- 호스트에 라이브러리를 설치하는 것과 컨테이너 내부에 설치하는 것은 별개이다.
+
+## 13. 실습 진행 상태
+
+- [x] MySQL 서비스 정의
+- [x] FastAPI 및 MySQL 컨테이너 동시 실행
+- [x] MySQL 컨테이너 내부 접속
+- [x] 데이터베이스 확인
+- [x] 테이블 생성 및 데이터 추가
+- [x] SQL 데이터 조회
+- [x] connection.py 작성
+- [x] 전체 사용자 조회 API 작성
+- [x] Dockerfile 라이브러리 추가
+- [x] Docker Compose 재실행
+- [ ] 변경사항을 반영한 이미지 재빌드 확인
+- [ ] Swagger를 통한 GET /users 테스트
+- [ ] FastAPI와 MySQL 간 실제 데이터 통신 검증
