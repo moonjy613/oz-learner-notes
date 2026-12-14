@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from connection import SessionFactory
+from docker.api.connection import SessionFactory
 
 app = FastAPI(title="도커 컨테이너 서버")
 
