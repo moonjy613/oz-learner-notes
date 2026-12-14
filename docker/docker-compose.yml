@@ -18,6 +18,8 @@ services:
 
   worker:
     build: ./worker
+    volumes:
+      - ./worker:/app
 
 volumes:
   local_db:
