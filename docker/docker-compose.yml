@@ -1,6 +1,6 @@
 services:
   api:
-    build: .
+    build: ./api
     ports:
       - "9000:8000"
     volumes:
