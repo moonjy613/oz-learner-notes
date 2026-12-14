@@ -16,5 +16,8 @@ services:
   redis:
     image: redis:8
 
+  worker:
+    build: ./worker
+
 volumes:
   local_db:
