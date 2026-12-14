@@ -4,7 +4,7 @@ services:
     ports:
       - "9000:8000"
     volumes:
-      - .:/app
+      - ./api:/app
   db:
     image:  mysql:8.0
     environment:
