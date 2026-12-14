@@ -2,7 +2,9 @@ import redis
 
 from fastapi import FastAPI, Body
 
-redis_client = redis.from_url()
+redis_client = redis.from_url(
+    "redis://redis:6379",
+)
 
 app = FastAPI(title="도커 컨테이너 서버")
 
