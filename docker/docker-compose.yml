@@ -13,5 +13,8 @@ services:
     volumes:
       - local_db:/var/lib/mysql
 
+  redis:
+    image: redis:8
+
 volumes:
   local_db:
