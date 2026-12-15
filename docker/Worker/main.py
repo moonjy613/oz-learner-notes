@@ -47,10 +47,11 @@ while True:
         temperature=0.7,
         stream=True,
     )
-    for chunk in stream:
+    for chunk in response:
         token = chunk["choices"][0]["delta"].get("content")
         if token:
             # [4] 결과를 publish
             redis_client.publish(task_id, token)
 
     redis_client.publish(task_id, "[DONE]")
+

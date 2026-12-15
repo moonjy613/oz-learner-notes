@@ -42,6 +42,10 @@ def llama_chat_handler(
                 continue
     
             token = message["data"]
+
+            # 추론 완료 신호를 수신하면 반복문 종료
+            if token == "[DONE]":
+                break
             yield token
     
         pubsub.unsubscribe(task_id) ## 결과 수신 완료 후 채널 구독을 해제하여 불필요한 메시지 전달 및 자원 낭비를 방지함.
