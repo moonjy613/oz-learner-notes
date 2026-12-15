@@ -42,7 +42,7 @@ def llama_chat_handler(
         answer = message["data"]
         break
 
-    pubsub.unsubscribe(task_id) #구독을 끊어둬야함 (listen을 하지 않기 위해): 구독이 0이면 redis가 무시하며, 자원 낭비를 방지함
+    pubsub.unsubscribe(task_id) # 결과 수신 완료 후 채널 구독을 해제하여 불필요한 메시지 전달 및 자원 낭비를 방지함.
     pubsub.close()  # 연결 자체도 종료해줘야함
 
     # [3] 클라이언트에 응답
