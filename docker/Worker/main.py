@@ -41,7 +41,13 @@ while True:
         # 단, 대기 없이 반복하므로 불필요한 자원 소모가 발생할 수 있음.
     
     # 문제1의 해결책: brpop: blocking right pop
-    task = redis_client.brpop("task_queue")
+    _, task = redis_client.brpop("task_queue")
+
+        # BRPOP은 (큐 이름, 작업 데이터)를 튜플로 반환함.
+        # 튜플 언패킹(Unpacking)을 통해 큐 이름은 사용하지 않으므로 _에 할당하고,
+        # 실제 추론에 필요한 작업 데이터만 task에 할당함.
+        # 작업 큐가 비어 있으면 새로운 작업이 들어올 때까지 대기하여
+        # 불필요한 반복 요청(Busy Polling)과 자원 소모를 방지함.
 
     task_dict = json.loads(task)
 
