@@ -73,3 +73,11 @@ while True:
 # [2] ~ [4] 반복 (그 다음 작업을 이어서 해야함)
 # 반복이니까 반복문으로 구현: [2]~[4]위에  while True: 를 추가하여 모든 코드를 들여쓰기함
 
+
+# 이후 외부 터미널로 빌드를 다시 해줘야함
+# 1. docker desktop 켜기
+# 2. 외부 터미널에 다음을 실행: docker compose up -d --build
+# 3. build 완료되면 docker desktop에 container에 docker가 켜짐
+# 4. swagger 서버로 확인: http://127.0.0.1:9000 (chrome으로 접속) 하여 try it out > python 이 뭐야? > execute 
+# 5. result가 200으로 나와야함
+
