@@ -40,13 +40,16 @@ user_prompt = task_dict["prompt"]
 # [3] 추론
 response = llm.create_chat_completion(
     messages=[
-        {"role": "system", "content": SYSTEM_PROMPT},   #추론할때 항상 시스템&유저 프롬프트를 넘겨줘야함
+        {"role": "system", "content": SYSTEM_PROMPT},   # 이번 실습에서는 모델의 행동 지침(System Prompt)과 사용자 질문(User Prompt)을 함께 전달하여 추론함.
         {"role": "user", "content": user_prompt},
     ],
     max_tokens=256,
     temperature=0.7,
 )
 
+answer = response["choices"][0]["message"].get("content")
 
 # [4] 결과를 publish
+redis_client.publish(task_id, answer)
+
 # [2] ~ [4] 반복
