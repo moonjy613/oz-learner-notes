@@ -28,10 +28,20 @@ SYSTEM_PROMPT = (
 
 while True: 
     # [2] 작업 큐에서 dequeue
+    
     # Redis의 작업 대기열에서 추론할 작업을 꺼냄.
-    task = redis_client.rpop("task_queue")
+    # task = redis_client.rpop("task_queue") # taskque가 비어있는 경우 (요청이 없는 타이밍), rpop을 하면 nil이나오고 이후 코드가 동작하지 않음
     # task_queue는 api/main.py에서 최초 LPUSH 실행 시 해당 Key가 존재하지 않으면 Redis 내부에 자동으로 생성됨.
     # 별도의 변수 선언이나 대기열 생성 과정이 필요하지 않음.
+    
+    #if task is None: continue
+        # 작업 큐가 비어 있으면 이후 코드를 실행하지 않고
+        # 반복문의 처음으로 돌아가 다시 작업을 확인함.
+        # 단, 대기 없이 반복하므로 불필요한 자원 소모가 발생할 수 있음.
+    
+    # 해결책: brpop: blocking right pop
+    task = redis_client.brpop("task_queue")
+
     task_dict = json.loads(task)
 
     task_id = task_dict["task_id"]
