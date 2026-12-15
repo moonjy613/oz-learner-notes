@@ -53,3 +53,4 @@ while True:
             # [4] 결과를 publish
             redis_client.publish(task_id, token)
 
+    redis_client.publish(task_id, "[DONE]")
