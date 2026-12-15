@@ -49,8 +49,8 @@ async def llama_chat_handler(
                 break
             yield token
     
-        pubsub.unsubscribe(task_id) ## 결과 수신 완료 후 채널 구독을 해제하여 불필요한 메시지 전달 및 자원 낭비를 방지함.
-        pubsub.close()  # 연결 자체도 종료해줘야함
+        await pubsub.unsubscribe(task_id) ## 결과 수신 완료 후 채널 구독을 해제하여 불필요한 메시지 전달 및 자원 낭비를 방지함.
+        await pubsub.close()  # 연결 자체도 종료해줘야함
         
 
 
