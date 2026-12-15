@@ -38,5 +38,15 @@ user_prompt = task_dict["prompt"]
 
 
 # [3] 추론
+response = llm.create_chat_completion(
+    messages=[
+        {"role": "system", "content": SYSTEM_PROMPT},   #추론할때 항상 시스템&유저 프롬프트를 넘겨줘야함
+        {"role": "user", "content": user_prompt},
+    ],
+    max_tokens=256,
+    temperature=0.7,
+)
+
+
 # [4] 결과를 publish
 # [2] ~ [4] 반복
