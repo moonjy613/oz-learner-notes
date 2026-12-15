@@ -1,11 +1,12 @@
-import redis
+from redis import asyncio as aredis
+
 import json
 import uuid
 
 from fastapi import FastAPI, Body
 from fastapi.responses import StreamingResponse 
 
-redis_client = redis.from_url(
+redis_client = aredis.from_url(
     "redis://redis:6379",
     decode_responses=True,
 )
@@ -16,8 +17,8 @@ app = FastAPI(title="도커 컨테이너 서버")
     "/llama",
     summary="Llama 호출 API"
 )
-def llama_chat_handler(
-    user_prompt: str = Body(embed=True)
+async def llama_chat_handler(
+    user_prompt: str = Body(embed=True),
 ):
 
     # [0] 채널 구독 (subscribe)
@@ -29,14 +30,14 @@ def llama_chat_handler(
         "prompt": user_prompt,
     }
     # task를 JSON으로 변환해서, 대기열에 enqueue
-    redis_client.lpush("task_queue", json.dumps(task))
+    await redis_client.lpush("task_queue", json.dumps(task))
 
-    def event_generator():
+    async def event_generator():
         pubsub = redis_client.pubsub()
-        pubsub.subscribe(task_id)
+        await pubsub.subscribe(task_id)
     
         # [2] 채널에서 결과를 기다림 (listen)
-        for message in pubsub.listen(): #listen해놓고 message가 계속 나오게 한다
+        async for message in pubsub.listen(): #listen해놓고 message가 계속 나오게 한다
             # 시스템적인 메시지까지 오기도함 그걸 무시하게끔 if 조건문도 추가함. 원하는 타입이 아니면, 다음메시지로 넘어가기
             if message["type"] != "message":
                 continue
