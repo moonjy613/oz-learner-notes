@@ -1,4 +1,5 @@
 import redis
+import json
 
 from llama_cpp import Llama
 
@@ -18,7 +19,22 @@ llm = Llama(
     chat_format="llama-3",
 )
 
-# [2] 작업큐에서 dequeue (여기서도 redis를 사용함)
+SYSTEM_PROMPT = (
+    "You are a concise assistant. "
+    "Always reply in the same language as the user's input. "
+    "Do not change the language. "
+    "Do not mix languages."
+)
+
+# [2] 작업 큐에서 dequeue
+# Redis의 작업 대기열에서 추론할 작업을 꺼냄.
+task = redis_client.rpop("task_queue")
+# task_queue는 api/main.py에서 최초 LPUSH 실행 시 해당 Key가 존재하지 않으면 Redis 내부에 자동으로 생성됨.
+# 별도의 변수 선언이나 대기열 생성 과정이 필요하지 않음.
+task_dict = json.loads(task)
+
+task_id = task_dict["task_id"]
+user_prompt = task_dict["prompt"]
 
 
 # [3] 추론
