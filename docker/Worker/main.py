@@ -26,30 +26,33 @@ SYSTEM_PROMPT = (
     "Do not mix languages."
 )
 
-# [2] 작업 큐에서 dequeue
-# Redis의 작업 대기열에서 추론할 작업을 꺼냄.
-task = redis_client.rpop("task_queue")
-# task_queue는 api/main.py에서 최초 LPUSH 실행 시 해당 Key가 존재하지 않으면 Redis 내부에 자동으로 생성됨.
-# 별도의 변수 선언이나 대기열 생성 과정이 필요하지 않음.
-task_dict = json.loads(task)
+while True: 
+    # [2] 작업 큐에서 dequeue
+    # Redis의 작업 대기열에서 추론할 작업을 꺼냄.
+    task = redis_client.rpop("task_queue")
+    # task_queue는 api/main.py에서 최초 LPUSH 실행 시 해당 Key가 존재하지 않으면 Redis 내부에 자동으로 생성됨.
+    # 별도의 변수 선언이나 대기열 생성 과정이 필요하지 않음.
+    task_dict = json.loads(task)
 
-task_id = task_dict["task_id"]
-user_prompt = task_dict["prompt"]
+    task_id = task_dict["task_id"]
+    user_prompt = task_dict["prompt"]
 
 
-# [3] 추론
-response = llm.create_chat_completion(
-    messages=[
-        {"role": "system", "content": SYSTEM_PROMPT},   # 이번 실습에서는 모델의 행동 지침(System Prompt)과 사용자 질문(User Prompt)을 함께 전달하여 추론함.
-        {"role": "user", "content": user_prompt},
-    ],
-    max_tokens=256,
-    temperature=0.7,
-)
+    # [3] 추론
+    response = llm.create_chat_completion(
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},   # 이번 실습에서는 모델의 행동 지침(System Prompt)과 사용자 질문(User Prompt)을 함께 전달하여 추론함.
+            {"role": "user", "content": user_prompt},
+        ],
+        max_tokens=256,
+        temperature=0.7,
+    )
 
-answer = response["choices"][0]["message"].get("content")
+    answer = response["choices"][0]["message"].get("content")
 
-# [4] 결과를 publish
-redis_client.publish(task_id, answer)
+    # [4] 결과를 publish
+    redis_client.publish(task_id, answer)
 
-# [2] ~ [4] 반복
+# [2] ~ [4] 반복 (그 다음 작업을 이어서 해야함)
+# 반복이니까 반복문으로 구현: [2]~[4]위에  while True: 를 추가하여 모든 코드를 들여쓰기함
+
